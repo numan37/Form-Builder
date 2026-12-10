@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.jooq.DSLContext;
+import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -20,8 +21,8 @@ public class TenantDataSourceRouter {
     private final LoadingCache<String, HikariDataSource> pools = Caffeine.newBuilder()
             .expireAfterAccess(Duration.ofMinutes(10))
             .maximumSize(500)
-            .removalListener((tenantId, pool, cause) -> {
-                if (pool instanceof HikariDataSource hikari) hikari.close();
+            .removalListener((String tenantId, HikariDataSource pool, com.github.benmanes.caffeine.cache.RemovalCause cause) -> {
+                if (pool != null) pool.close();
             })
             .build(this::createPool);
 
@@ -36,7 +37,11 @@ public class TenantDataSourceRouter {
     public DSLContext dsl() {
         String tenantId = TenantContext.id();
         if (tenantId == null) throw new IllegalStateException("Tenant context is not initialized");
-        return DSL.using(pools.get(tenantId).getConnection());
+        return DSL.using(pools.get(tenantId), SQLDialect.POSTGRES);
+    }
+
+    HikariDataSource pool(String tenantId) {
+        return pools.get(tenantId);
     }
 
     public HikariDataSource createPool(String tenantId) {

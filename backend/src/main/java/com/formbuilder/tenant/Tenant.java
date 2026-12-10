@@ -1,7 +1,5 @@
 package com.formbuilder.tenant;
 
-import jakarta.validation.constraints.NotBlank;
-
 public record Tenant(
         String id,
         String name,

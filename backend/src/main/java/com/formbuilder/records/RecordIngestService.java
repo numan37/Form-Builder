@@ -1,5 +1,6 @@
 package com.formbuilder.records;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.formbuilder.tenant.TenantContext;
 import org.springframework.stereotype.Service;
 
@@ -12,10 +13,13 @@ public class RecordIngestService {
         if (idemKey == null || idemKey.isBlank()) {
             throw new IllegalArgumentException("Idempotency-Key header is required");
         }
+        if (TenantContext.id() == null) {
+            throw new IllegalStateException("Tenant context is not initialized");
+        }
         UUID recordId = UUID.randomUUID();
         IngestMessage message = new IngestMessage(
                 TenantContext.id(), UUID.fromString(formId), 1, recordId, payload, idemKey, Instant.now());
-        // Queue integration is added by the writer profile; the result is durable once queued.
-        return new IngestResult(recordId, "QUEUED");
+        // Durable queue publication and schema validation are implemented in the ingestion worker increment.
+        return new IngestResult(message.recordId(), "QUEUED");
     }
 }

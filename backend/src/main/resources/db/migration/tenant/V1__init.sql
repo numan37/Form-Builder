@@ -47,7 +47,7 @@ CREATE TABLE subscriptions (
     secret VARCHAR(255) NOT NULL,
     event_types JSONB NOT NULL DEFAULT '[]'::JSONB,
     field_allowlist JSONB NOT NULL DEFAULT '[]'::JSONB,
-    active BOOLEAN NOT NOT DEFAULT TRUE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
