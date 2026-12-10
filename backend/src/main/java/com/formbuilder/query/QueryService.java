@@ -1,0 +1,60 @@
+package com.formbuilder.query;
+
+import com.formbuilder.records.FilterDsl;
+import com.formbuilder.records.RecordSummary;
+import com.formbuilder.tenant.TenantDataSourceRouter;
+import org.jooq.DSLContext;
+import org.jooq.JSONB;
+import org.springframework.stereotype.Service;
+
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
+@Service
+public class QueryService {
+    private final TenantDataSourceRouter router;
+    private final FilterCompiler compiler;
+
+    public QueryService(TenantDataSourceRouter router, FilterCompiler compiler) {
+        this.router = router;
+        this.compiler = compiler;
+    }
+
+    public Page<RecordSummary> run(FilterDsl filter) {
+        int limit = filter == null || filter.limit() == null
+                ? 50 : Math.max(1, Math.min(filter.limit(), 200));
+        DSLContext db = router.dsl();
+        var condition = compiler.compile(filter);
+        var query = db.select(field("id", java.util.UUID.class), field("form_id", java.util.UUID.class),
+                        field("status", String.class), field("data", JSONB.class), field("created_at", Timestamp.class))
+                .from(table("records")).where(condition)
+                .orderBy(field("created_at").desc(), field("id").desc()).limit(limit + 1);
+        if (filter != null && filter.cursor() != null && !filter.cursor().isBlank()) {
+            try {
+                var cursorId = java.util.UUID.fromString(filter.cursor());
+                query = query.where(field("id", java.util.UUID.class).lt(cursorId));
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalArgumentException("Invalid cursor");
+            }
+        }
+
+        var rows = query.fetch();
+        boolean hasMore = rows.size() > limit;
+        if (hasMore) rows = rows.subList(0, limit);
+        List<RecordSummary> summaries = new ArrayList<>();
+        String nextCursor = null;
+        for (var row : rows) {
+            String title = row.value4() == null ? null : row.value4().data();
+            summaries.add(new RecordSummary(row.value1(), row.value2(), row.value3(), title,
+                    row.value5().toInstant()));
+            nextCursor = row.value1().toString();
+        }
+        return new Page<>(summaries, hasMore ? nextCursor : null, hasMore);
+    }
+
+    public record Page<T>(List<T> items, String nextCursor, boolean hasMore) {}
+}

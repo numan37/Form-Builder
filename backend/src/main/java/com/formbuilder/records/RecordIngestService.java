@@ -1,6 +1,10 @@
 package com.formbuilder.records;
 
+import com.formbuilder.forms.FormService;
+import com.formbuilder.forms.FormVersion;
+import com.formbuilder.forms.SchemaValidator;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.formbuilder.tenant.TenantContext;
 import org.springframework.stereotype.Service;
 
@@ -9,17 +13,30 @@ import java.util.UUID;
 
 @Service
 public class RecordIngestService {
+    private final FormService formService;
+    private final SchemaValidator schemaValidator;
+
+    public RecordIngestService(FormService formService, SchemaValidator schemaValidator) {
+        this.formService = formService;
+        this.schemaValidator = schemaValidator;
+    }
+
     public IngestResult accept(String formId, JsonNode payload, String idemKey) {
-        if (idemKey == null || idemKey.isBlank()) {
-            throw new IllegalArgumentException("Idempotency-Key header is required");
+        if (idemKey == null || idemKey.isBlank()) throw new IllegalArgumentException("Idempotency-Key header is required");
+        if (TenantContext.id() == null) throw new IllegalStateException("Tenant context is not initialized");
+        UUID formUuid = UUID.fromString(formId);
+        var form = formService.get(formUuid);
+        if (!"PUBLISHED".equalsIgnoreCase(form.status()) || form.currentVersion() < 1) {
+            throw new IllegalStateException("Form is not published");
         }
-        if (TenantContext.id() == null) {
-            throw new IllegalStateException("Tenant context is not initialized");
-        }
+        FormVersion version = formService.getVersion(formUuid, form.currentVersion());
+        SchemaValidator.ValidationResult validation = schemaValidator.validate(version.jsonSchema(), payload);
+        if (!validation.valid()) throw new IllegalArgumentException("Payload validation failed: " + validation.errors());
+
         UUID recordId = UUID.randomUUID();
-        IngestMessage message = new IngestMessage(
-                TenantContext.id(), UUID.fromString(formId), 1, recordId, payload, idemKey, Instant.now());
-        // Durable queue publication and schema validation are implemented in the ingestion worker increment.
-        return new IngestResult(message.recordId(), "QUEUED");
+        IngestMessage message = new IngestMessage(TenantContext.id(), formUuid, form.currentVersion(),
+                recordId, payload, idemKey, Instant.now());
+        // Queue publication is handled by the writer worker; this is the synchronous validation/accept boundary.
+        return new IngestResult(recordId, "QUEUED");
     }
 }
