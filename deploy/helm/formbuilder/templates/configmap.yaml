@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: formbuilder-config
+data:
+  REDIS_HOST: "redis"
+  DATABASE_URL: "jdbc:postgresql://postgres:5432/formbuilder"
+  OIDC_ISSUER_URI: "http://keycloak:8080/realms/formbuilder"

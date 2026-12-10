@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: formbuilder-dispatcher
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: formbuilder-dispatcher
+  template:
+    metadata:
+      labels:
+        app: formbuilder-dispatcher
+  
+    spec:
+      containers:
+        - name: dispatcher
+          image: formbuilder/backend:latest
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: dispatcher

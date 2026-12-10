@@ -1,0 +1,15 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: formbuilder-dispatcher
+spec:
+  scaleTargetRef:
+    name: formbuilder-dispatcher
+  minReplicaCount: 1
+  maxReplicaCount: 10
+  triggers:
+    - type: redis
+      metadata:
+        address: redis:6379
+        listName: outbox.pending
+        listLength: "25"

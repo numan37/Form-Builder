@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: formbuilder-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: formbuilder-api
+  template:
+    metadata:
+      labels:
+        app: formbuilder-api
+    spec:
+      containers:
+        - name: api
+          image: formbuilder/backend:latest
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: formbuilder-config
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080

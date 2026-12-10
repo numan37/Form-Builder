@@ -1,0 +1,9 @@
+{
+  "apiUrl": "http://localhost:8080",
+  "oidc": {
+    "authority": "http://localhost:8081/realms/formbuilder",
+    "clientId": "formbuilder-ui",
+    "redirectUri": "http://localhost:5173/callback",
+    "postLogoutRedirectUri": "http://localhost:5173"
+  }
+}

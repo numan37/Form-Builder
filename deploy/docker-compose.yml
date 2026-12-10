@@ -40,15 +40,41 @@ services:
     ports:
       - "8081:8080"
 
+  temporal:
+    image: temporalio/auto-setup:1.26.2
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-formbuilder}
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:-formbuilder-local}
+      POSTGRES_SEEDS: postgres
+    ports:
+      - "7233:7233"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  temporal-ui:
+    image: temporalio/ui:2.34.0
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:8082
+    ports:
+      - "8082:8082"
+    depends_on:
+      temporal:
+        condition: service_started
+
   api:
     build:
       context: ../backend
     environment:
+      SPRING_PROFILES_ACTIVE: api
       DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-formbuilder}
       DATABASE_USERNAME: ${POSTGRES_USER:-formbuilder}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-formbuilder-local}
       REDIS_HOST: redis
-      OIDC_ISSUER_URI: http://localhost:8081/realms/formbuilder
+      OIDC_ISSUER_URI: http://keycloak:8080/realms/formbuilder
       SERVER_PORT: 8080
     ports:
       - "${API_PORT:-8080}:8080"
@@ -56,6 +82,17 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_started
+      temporal:
+        condition: service_started
+
+  ui:
+    build:
+      context: ../frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      api:
         condition: service_started
 
 volumes:

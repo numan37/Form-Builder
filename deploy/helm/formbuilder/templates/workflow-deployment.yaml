@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: formbuilder-workflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: formbuilder-workflow
+  template:
+    metadata:
+      labels:
+        app: formbuilder-workflow
+    spec:
+      containers:
+        - name: workflow
+          image: formbuilder/backend:latest
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: workflow
