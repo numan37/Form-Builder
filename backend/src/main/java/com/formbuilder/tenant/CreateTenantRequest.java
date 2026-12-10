@@ -1,12 +1,10 @@
 package com.formbuilder.tenant;
 
-public record Tenant(
-        String id,
-        String name,
-        String clusterHost,
-        String dbName,
-        String region,
-        String kmsKeyId,
-        String tier,
-        String status
+import jakarta.validation.constraints.NotBlank;
+
+public record CreateTenantRequest(
+        @NotBlank String name,
+        @NotBlank String dbName,
+        @NotBlank String region,
+        @NotBlank String tier
 ) {}
