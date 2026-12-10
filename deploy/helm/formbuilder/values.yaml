@@ -1,0 +1,9 @@
+replicaCount: 2
+image:
+  backendRepository: formbuilder/backend
+  frontendRepository: formbuilder/frontend
+  tag: latest
+  pullPolicy: IfNotPresent
+service:
+  apiPort: 8080
+  uiPort: 80

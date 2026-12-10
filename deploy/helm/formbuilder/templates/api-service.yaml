@@ -1,0 +1,10 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: formbuilder-api
+spec:
+  selector:
+    app: formbuilder-api
+  ports:
+    - port: 8080
+      targetPort: 8080
