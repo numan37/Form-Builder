@@ -1,17 +1,10 @@
 package com.formbuilder.records;
 
-import org.jooq.Condition;
+import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.List;
 
-public record FilterDsl(
-        List<FilterDsl.Node> and,
-        List<FilterDsl.Node> or,
-        String sort,
-        Integer limit,
-        String cursor
-) {
+public record FilterDsl(List<Node> and, List<Node> or, String sort, Integer limit, String cursor) {
     public FilterDsl() { this(List.of(), List.of(), null, 50, null); }
-
-    public record Node(String field, String op, Object value) {}
+    public record Node(String field, String op, JsonNode value) {}
 }
