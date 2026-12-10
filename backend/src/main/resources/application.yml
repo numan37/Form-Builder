@@ -5,6 +5,8 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/formbuilder}
     username: ${DATABASE_USERNAME:formbuilder}
     password: ${DATABASE_PASSWORD:formbuilder-local}
+  flyway:
+    enabled: ${FLYWAY_ENABLED:false}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
