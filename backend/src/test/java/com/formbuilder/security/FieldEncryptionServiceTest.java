@@ -17,6 +17,7 @@ class FieldEncryptionServiceTest {
                 return new TenantKmsService.DataKey(key.clone(), new byte[]{1, 2, 3});
             }
             @Override public byte[] decryptDataKey(String region, String keyId, byte[] encryptedKey) { return key.clone(); }
+            @Override public void disableKey(String region, String keyId) {}
             @Override public void scheduleKeyDeletion(String region, String keyId) {}
         };
         TenantRegistry registry = new TenantRegistry() {

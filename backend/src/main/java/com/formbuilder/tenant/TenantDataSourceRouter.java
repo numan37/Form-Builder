@@ -44,6 +44,11 @@ public class TenantDataSourceRouter {
         return pools.get(tenantId);
     }
 
+    public void closePool(String tenantId) {
+        HikariDataSource pool = pools.asMap().remove(tenantId);
+        if (pool != null) pool.close();
+    }
+
     public HikariDataSource createPool(String tenantId) {
         Tenant tenant = registry.get(tenantId);
         if (!"ACTIVE".equalsIgnoreCase(tenant.status())) {

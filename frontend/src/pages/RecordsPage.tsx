@@ -16,15 +16,26 @@ export default function RecordsPage() {
   const createView = useCreateSavedView();
   const deleteView = useDeleteSavedView();
   const formVersion = useFormVersion(filter.formId, forms.data?.find(form => form.id === filter.formId)?.currentVersion);
-  const query = useRecordsInfinite(filter);
+  const queryFilter = useMemo(() => {
+    const active = (node: NonNullable<FilterDsl['and']>[number]) =>
+      Boolean(node.field) && (node.op === 'exists'
+        || (Array.isArray(node.value) ? node.value.length > 0
+          : node.value !== undefined && node.value !== null && node.value !== ''));
+    return {
+      ...filter,
+      and: filter.and?.filter(active),
+      or: filter.or?.filter(active),
+    };
+  }, [filter]);
+  const query = useRecordsInfinite(queryFilter);
   const rows = query.data?.pages.flatMap(page => page.items) || [];
   const fields = useMemo(() => {
-    const result: Array<{ name: string; title: string }> = [];
+    const result: Array<{ name: string; title: string; type?: string }> = [];
     const collect = (properties: Record<string, FormFieldSchema>, prefix = '') => {
       Object.entries(properties || {}).forEach(([name, schema]) => {
         const path = prefix ? `${prefix}.${name}` : name;
         if (schema['x-encrypted']) return;
-        result.push({ name: path, title: schema.title || path });
+        result.push({ name: path, title: schema.title || path, type: schema.type });
         if (schema.properties) collect(schema.properties, path);
       });
     };
@@ -40,7 +51,7 @@ export default function RecordsPage() {
   };
   const saveView = async () => {
     if (!viewName.trim()) return;
-    await createView.mutateAsync({ name: viewName, filterDsl: filter });
+    await createView.mutateAsync({ name: viewName, filterDsl: queryFilter });
     setViewName('');
   };
 
@@ -48,7 +59,13 @@ export default function RecordsPage() {
     <h1>Records</h1>
     <div className="filter-row">
       <label>Form
-        <select value={filter.formId || ''} onChange={event => setFilter({ ...filter, formId: event.target.value || undefined, cursor: undefined })}>
+        <select value={filter.formId || ''} onChange={event => setFilter({
+          ...filter,
+          formId: event.target.value || undefined,
+          and: filter.and?.filter(node => !node.field.startsWith('data.')),
+          or: filter.or?.filter(node => !node.field.startsWith('data.')),
+          cursor: undefined,
+        })}>
           <option value="">All forms</option>
           {(forms.data || []).map(form => <option key={form.id} value={form.id}>{form.name}</option>)}
         </select>
@@ -63,6 +80,9 @@ export default function RecordsPage() {
     </div>
     {query.isLoading ? <p>Loading records...</p> : null}
     {query.isError && <p role="alert">{query.error.message}</p>}
+    {savedViews.isError && <p role="alert">{savedViews.error.message}</p>}
+    {createView.isError && <p role="alert">{createView.error.message}</p>}
+    {deleteView.isError && <p role="alert">{deleteView.error.message}</p>}
     <RecordsTable rows={rows} />
     {query.hasNextPage && <button disabled={query.isFetchingNextPage} onClick={() => query.fetchNextPage()}>Load more</button>}
   </section>;

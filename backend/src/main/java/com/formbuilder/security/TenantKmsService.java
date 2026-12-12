@@ -9,8 +9,11 @@ import software.amazon.awssdk.services.kms.KmsClient;
 import software.amazon.awssdk.services.kms.model.CreateKeyRequest;
 import software.amazon.awssdk.services.kms.model.DataKeySpec;
 import software.amazon.awssdk.services.kms.model.DecryptRequest;
+import software.amazon.awssdk.services.kms.model.DescribeKeyRequest;
+import software.amazon.awssdk.services.kms.model.DisableKeyRequest;
 import software.amazon.awssdk.services.kms.model.GenerateDataKeyRequest;
 import software.amazon.awssdk.services.kms.model.KeyUsageType;
+import software.amazon.awssdk.services.kms.model.KeyState;
 import software.amazon.awssdk.services.kms.model.ScheduleKeyDeletionRequest;
 
 import java.net.URI;
@@ -51,12 +54,28 @@ public class TenantKmsService implements TenantKms {
     }
 
     @Override
+    public void disableKey(String region, String keyId) {
+        withClient(region, client -> {
+            KeyState state = client.describeKey(DescribeKeyRequest.builder().keyId(keyId).build())
+                    .keyMetadata().keyState();
+            if (state == KeyState.ENABLED) {
+                client.disableKey(DisableKeyRequest.builder().keyId(keyId).build());
+            }
+            return null;
+        });
+    }
+
+    @Override
     public void scheduleKeyDeletion(String region, String keyId) {
         withClient(region, client -> {
-            client.scheduleKeyDeletion(ScheduleKeyDeletionRequest.builder()
-                    .keyId(keyId)
-                    .pendingWindowInDays(7)
-                    .build());
+            KeyState state = client.describeKey(DescribeKeyRequest.builder().keyId(keyId).build())
+                    .keyMetadata().keyState();
+            if (state != KeyState.PENDING_DELETION) {
+                client.scheduleKeyDeletion(ScheduleKeyDeletionRequest.builder()
+                        .keyId(keyId)
+                        .pendingWindowInDays(7)
+                        .build());
+            }
             return null;
         });
     }

@@ -22,7 +22,12 @@ public class TenantFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return request.getRequestURI().startsWith("/actuator/");
+        if (request.getRequestURI().startsWith("/actuator/")) return true;
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return request.getRequestURI().startsWith("/v1/admin/")
+                && authentication != null
+                && authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
     }
 
     @Override

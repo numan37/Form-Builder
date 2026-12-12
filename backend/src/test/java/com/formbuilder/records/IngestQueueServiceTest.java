@@ -1,12 +1,14 @@
 package com.formbuilder.records;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.formbuilder.tenant.Tenant;
 import com.formbuilder.tenant.TenantRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -18,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@Testcontainers(disabledWithoutDocker = true)
+@Testcontainers
 class IngestQueueServiceTest {
     @Container
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine")
@@ -38,7 +40,7 @@ class IngestQueueServiceTest {
         TenantRegistry registry = registry(tenantId);
         AtomicInteger calls = new AtomicInteger();
         RecordBatchWriter writer = writer(messages -> {
-            if (calls.getAndIncrement() == 0) throw new IllegalStateException("temporary writer failure");
+            if (calls.getAndIncrement() < 2) throw new IllegalStateException("temporary writer failure");
         });
 
         service(writer, redis, registry, 20, 5).enqueue(message(tenantId));
@@ -51,20 +53,21 @@ class IngestQueueServiceTest {
         service(writer, redis, registry, 20, 5).drain();
 
         assertEquals(0, redis.opsForStream().size(stream));
-        assertEquals(2, calls.get());
+        assertEquals(3, calls.get());
     }
 
     @Test
     void movesPoisonMessagesToDeadLetterAfterRetryLimit() {
         var redis = redisTemplate();
         String tenantId = UUID.randomUUID().toString();
+        long deadLettersBefore = redis.opsForStream().size("formbuilder:ingest:dead-letter");
         RecordBatchWriter writer = writer(messages -> { throw new IllegalArgumentException("bad message"); });
 
         service(writer, redis, registry(tenantId), 20, 1).enqueue(message(tenantId));
         service(writer, redis, registry(tenantId), 20, 1).drain();
 
         assertEquals(0, redis.opsForStream().size("formbuilder:ingest:" + tenantId));
-        assertEquals(1, redis.opsForStream().size("formbuilder:ingest:dead-letter"));
+        assertEquals(deadLettersBefore + 1, redis.opsForStream().size("formbuilder:ingest:dead-letter"));
     }
 
     @Test
@@ -77,10 +80,53 @@ class IngestQueueServiceTest {
                 () -> service.enqueue(message(tenantId)));
     }
 
+    @Test
+    void writesHealthyMessagesTogetherAndDeadLettersOnlyThePoisonMessage() {
+        var redis = redisTemplate();
+        String tenantId = UUID.randomUUID().toString();
+        long deadLettersBefore = redis.opsForStream().size("formbuilder:ingest:dead-letter");
+        List<Integer> batchSizes = new java.util.ArrayList<>();
+        RecordBatchWriter writer = writer(messages -> {
+            batchSizes.add(messages.size());
+            if (messages.size() > 1 || messages.get(0).payload().has("poison")) {
+                throw new IllegalArgumentException("bad message");
+            }
+        });
+        var service = service(writer, redis, registry(tenantId), 20, 1);
+        service.enqueue(message(tenantId));
+        IngestMessage poison = message(tenantId);
+        ((ObjectNode) poison.payload()).put("poison", true);
+        service.enqueue(poison);
+
+        service.drain();
+
+        String stream = "formbuilder:ingest:" + tenantId;
+        assertEquals(0, redis.opsForStream().size(stream));
+        assertEquals(deadLettersBefore + 1, redis.opsForStream().size("formbuilder:ingest:dead-letter"));
+        assertEquals(List.of(2, 1, 1), batchSizes);
+    }
+
+    @Test
+    void writesMultipleHealthyMessagesAsOneBatch() {
+        var redis = redisTemplate();
+        String tenantId = UUID.randomUUID().toString();
+        List<Integer> batchSizes = new java.util.ArrayList<>();
+        var service = service(writer(messages -> batchSizes.add(messages.size())),
+                redis, registry(tenantId), 20, 5);
+        service.enqueue(message(tenantId));
+        service.enqueue(message(tenantId));
+        service.enqueue(message(tenantId));
+
+        service.drain();
+
+        assertEquals(List.of(3), batchSizes);
+        assertEquals(0, redis.opsForStream().size("formbuilder:ingest:" + tenantId));
+    }
+
     private IngestQueueService service(RecordBatchWriter writer, StringRedisTemplate redis,
                                        TenantRegistry registry, int maxQueued, int maxDeliveries) {
-        return new IngestQueueService(writer, redis, new ObjectMapper(), registry,
-                maxQueued, maxDeliveries, 20);
+        return new IngestQueueService(writer, redis, new ObjectMapper().findAndRegisterModules(), registry,
+                maxQueued, maxDeliveries, 20, new SimpleMeterRegistry());
     }
 
     private StringRedisTemplate redisTemplate() {

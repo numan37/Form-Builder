@@ -7,20 +7,33 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.UUID;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.regex.Pattern;
 
 @Service
 public class TenantProvisioningService {
+    private static final Pattern DATABASE_NAME = Pattern.compile("[A-Za-z0-9_]{1,63}");
     private final JdbcTemplate jdbcTemplate;
     private final TenantKms kmsService;
+    private final TenantDataSourceRouter dataSourceRouter;
+    private final String databaseUsername;
+    private final String databasePassword;
 
-    public TenantProvisioningService(JdbcTemplate jdbcTemplate, TenantKms kmsService) {
+    public TenantProvisioningService(JdbcTemplate jdbcTemplate, TenantKms kmsService,
+                                     TenantDataSourceRouter dataSourceRouter,
+                                     @org.springframework.beans.factory.annotation.Value("${spring.datasource.username}") String databaseUsername,
+                                     @org.springframework.beans.factory.annotation.Value("${spring.datasource.password}") String databasePassword) {
         this.jdbcTemplate = jdbcTemplate;
         this.kmsService = kmsService;
+        this.dataSourceRouter = dataSourceRouter;
+        this.databaseUsername = databaseUsername;
+        this.databasePassword = databasePassword;
     }
 
     public Tenant provision(CreateTenantRequest request) {
         String tenantId = UUID.randomUUID().toString();
-        if (!request.dbName().matches("[A-Za-z0-9_]{1,63}")) {
+        if (!DATABASE_NAME.matcher(request.dbName()).matches()) {
             throw new IllegalArgumentException("dbName must contain only letters, numbers, and underscores");
         }
         String kmsKeyId = kmsService.createTenantKey(request.region(), tenantId);
@@ -76,9 +89,21 @@ public class TenantProvisioningService {
         if (!"SUSPENDED".equalsIgnoreCase(tenant.status())) {
             throw new IllegalStateException("Tenant must be suspended before deletion");
         }
+        if (!DATABASE_NAME.matcher(tenant.dbName()).matches()) {
+            throw new IllegalStateException("Tenant database name is invalid");
+        }
+        dataSourceRouter.closePool(tenantId);
+        try (var connection = DriverManager.getConnection(
+                "jdbc:postgresql://" + tenant.clusterHost() + "/postgres", databaseUsername, databasePassword);
+             var statement = connection.createStatement()) {
+            statement.execute("DROP DATABASE IF EXISTS \"" + tenant.dbName() + "\" WITH (FORCE)");
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Tenant database deletion failed", exception);
+        }
         if (tenant.kmsKeyId() != null && !tenant.kmsKeyId().isBlank()) {
+            kmsService.disableKey(tenant.region(), tenant.kmsKeyId());
             kmsService.scheduleKeyDeletion(tenant.region(), tenant.kmsKeyId());
         }
-        jdbcTemplate.update("UPDATE tenants SET status = 'DELETE_PENDING' WHERE id = ?", tenantId);
+        jdbcTemplate.update("UPDATE tenants SET status = 'DELETED' WHERE id = ?", tenantId);
     }
 }

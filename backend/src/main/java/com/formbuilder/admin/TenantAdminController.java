@@ -41,4 +41,9 @@ public class TenantAdminController {
     public void delete(@PathVariable String tenantId) {
         provisioningService.delete(tenantId);
     }
+
+    @DeleteMapping("/{tenantId}")
+    public void erase(@PathVariable String tenantId) {
+        provisioningService.delete(tenantId);
+    }
 }
