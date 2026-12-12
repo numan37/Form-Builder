@@ -59,19 +59,24 @@ public class RecordRepository {
     }
 
     public List<RecordSummary> listSummaries(String cursor, int limit) {
-        var query = router.dsl().select(field("id", UUID.class), field("form_id", UUID.class),
-                        field("status", String.class), field("data", JSONB.class), field("created_at", Timestamp.class))
-                .from(table("records")).orderBy(field("created_at").desc(), field("id").desc()).limit(limit);
+        org.jooq.Condition condition = org.jooq.impl.DSL.trueCondition();
         if (cursor != null && !cursor.isBlank()) {
             try {
                 UUID cursorId = UUID.fromString(cursor);
-                query = query.where(field("id", UUID.class).lt(cursorId));
+                condition = condition.and(field("id", UUID.class).lt(cursorId));
             } catch (IllegalArgumentException ignored) {
                 throw new IllegalArgumentException("Invalid cursor");
             }
         }
         List<RecordSummary> result = new ArrayList<>();
-        query.fetch().forEach(row -> result.add(new RecordSummary(row.value1(), row.value2(), row.value3(),
+        router.dsl().select(field("id", UUID.class), field("form_id", UUID.class),
+                        field("status", String.class), field("data", JSONB.class), field("created_at", Timestamp.class))
+                .from(table("records"))
+                .where(condition)
+                .orderBy(field("created_at").desc(), field("id").desc())
+                .limit(limit)
+                .fetch()
+                .forEach(row -> result.add(new RecordSummary(row.value1(), row.value2(), row.value3(),
                 row.value4() == null ? null : row.value4().toString(), row.value5().toInstant())));
         return result;
     }

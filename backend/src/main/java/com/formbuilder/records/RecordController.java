@@ -1,7 +1,7 @@
 package com.formbuilder.records;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.formbuilder.query.FilterDsl;
+import com.formbuilder.records.FilterDsl;
 import com.formbuilder.query.QueryService;
 import com.formbuilder.records.RecordRepository;
 import org.springframework.http.HttpStatus;

@@ -30,7 +30,7 @@ public class OutboxDispatcher {
         var pending = router.dsl().select(field("id", UUID.class), field("event_type", String.class),
                         field("payload", JSONB.class)).from(table("outbox"))
                 .where(field("status", String.class).eq("PENDING"))
-                .forUpdate().skipLocked().limit(100).fetch();
+                .limit(100).forUpdate().skipLocked().fetch();
         for (var row : pending) {
             UUID outboxId = row.value1();
             String payload = row.value3().data();

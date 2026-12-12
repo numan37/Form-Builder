@@ -32,19 +32,27 @@ public class FilterCompiler {
         if (!OPS.contains(op)) throw new IllegalArgumentException("Unsupported filter operation: " + op);
         Object value = node.value() == null ? null : node.value().isTextual() ? node.value().textValue() : node.value();
         var column = DSL.field(DSL.name(node.field()));
-        return switch (op) {
-            case "eq" -> column.eq(DSL.val(value));
-            case "ne" -> column.ne(DSL.val(value));
-            case "gt" -> column.gt(DSL.val(value));
-            case "lt" -> column.lt(DSL.val(value));
-            case "in" -> node.value() != null && node.value().isArray()
-                    ? column.in(node.value().findValues("").stream().map(DSL::val).toList())
-                    : throw new IllegalArgumentException("in filter requires an array");
-            case "contains" -> node.field().equals("data")
-                    ? DSL.field("data", JSONB.class).contains(JSONB.valueOf(node.value().toString()))
-                    : column.cast(String.class).contains(DSL.val(String.valueOf(value)));
-            case "exists" -> column.isNotNull();
-            default -> throw new IllegalArgumentException("Unsupported filter operation: " + op);
-        };
+        switch (op) {
+            case "eq": return column.eq(DSL.val(value));
+            case "ne": return column.ne(DSL.val(value));
+            case "gt": return column.gt(DSL.val(value));
+            case "lt": return column.lt(DSL.val(value));
+            case "in":
+                if (node.value() == null || !node.value().isArray()) {
+                    throw new IllegalArgumentException("in filter requires an array");
+                }
+                List<Object> values = new ArrayList<>();
+                node.value().forEach(item -> values.add(item.isTextual() ? item.textValue() : item));
+                if (values.isEmpty()) throw new IllegalArgumentException("in filter requires at least one value");
+                return column.in(values);
+            case "contains":
+                if (node.value() == null) throw new IllegalArgumentException("contains filter requires a value");
+                if (node.field().equals("data")) {
+                    return DSL.field("data", JSONB.class).contains(JSONB.valueOf(node.value().toString()));
+                }
+                return column.cast(String.class).contains(DSL.val(String.valueOf(value)));
+            case "exists": return column.isNotNull();
+            default: throw new IllegalArgumentException("Unsupported filter operation: " + op);
+        }
     }
 }

@@ -29,20 +29,24 @@ public class QueryService {
                 ? 50 : Math.max(1, Math.min(filter.limit(), 200));
         DSLContext db = router.dsl();
         var condition = compiler.compile(filter);
-        var query = db.select(field("id", java.util.UUID.class), field("form_id", java.util.UUID.class),
-                        field("status", String.class), field("data", JSONB.class), field("created_at", Timestamp.class))
-                .from(table("records")).where(condition)
-                .orderBy(field("created_at").desc(), field("id").desc()).limit(limit + 1);
+        org.jooq.Condition queryCondition = condition;
         if (filter != null && filter.cursor() != null && !filter.cursor().isBlank()) {
             try {
                 var cursorId = java.util.UUID.fromString(filter.cursor());
-                query = query.where(field("id", java.util.UUID.class).lt(cursorId));
+                queryCondition = queryCondition.and(field("id", java.util.UUID.class).lt(cursorId));
             } catch (IllegalArgumentException exception) {
                 throw new IllegalArgumentException("Invalid cursor");
             }
         }
+        List<org.jooq.Record5<java.util.UUID, java.util.UUID, String, JSONB, Timestamp>> rows =
+                db.select(field("id", java.util.UUID.class), field("form_id", java.util.UUID.class),
+                                field("status", String.class), field("data", JSONB.class), field("created_at", Timestamp.class))
+                        .from(table("records"))
+                        .where(queryCondition)
+                        .orderBy(field("created_at").desc(), field("id").desc())
+                        .limit(limit + 1)
+                        .fetch();
 
-        var rows = query.fetch();
         boolean hasMore = rows.size() > limit;
         if (hasMore) rows = rows.subList(0, limit);
         List<RecordSummary> summaries = new ArrayList<>();

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from './api/client';
-import type { FormDefinition } from './api/types';
+import { apiClient } from '../api/client';
+import type { FormDefinition } from '../api/types';
 
 export function useForms() {
   return useQuery({ queryKey: ['forms'], queryFn: () => apiClient.get<FormDefinition[]>('/v1/forms') });
