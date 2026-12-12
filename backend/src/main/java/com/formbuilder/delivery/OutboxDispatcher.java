@@ -1,7 +1,8 @@
 package com.formbuilder.delivery;
 
 import com.formbuilder.tenant.TenantContext;
-import com.formbuilder.tenant.TenantDataSourceRouter;
+import com.formbuilder.tenant.Tenant;
+import com.formbuilder.tenant.TenantRegistry;
 import org.jooq.JSONB;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -13,40 +14,65 @@ import static org.jooq.impl.DSL.table;
 
 @Component
 public class OutboxDispatcher {
-    private final TenantDataSourceRouter router;
+    private final TenantRegistry tenantRegistry;
+    private final OutboxRepository outboxRepository;
     private final SubscriptionService subscriptions;
     private final WebhookSender sender;
 
-    public OutboxDispatcher(TenantDataSourceRouter router, SubscriptionService subscriptions, WebhookSender sender) {
-        this.router = router;
+    public OutboxDispatcher(TenantRegistry tenantRegistry, OutboxRepository outboxRepository,
+                             SubscriptionService subscriptions, WebhookSender sender) {
+        this.tenantRegistry = tenantRegistry;
+        this.outboxRepository = outboxRepository;
         this.subscriptions = subscriptions;
         this.sender = sender;
     }
 
     @Scheduled(fixedDelayString = "${formbuilder.dispatch.delay-ms:5000}")
     public void dispatch() {
-        String tenantId = TenantContext.id();
-        if (tenantId == null) return;
-        var pending = router.dsl().select(field("id", UUID.class), field("event_type", String.class),
-                        field("payload", JSONB.class)).from(table("outbox"))
-                .where(field("status", String.class).eq("PENDING"))
-                .limit(100).forUpdate().skipLocked().fetch();
-        for (var row : pending) {
-            UUID outboxId = row.value1();
-            String payload = row.value3().data();
-            for (Subscription subscription : subscriptions.list()) {
-                if (!subscription.active()) continue;
-                Delivery delivery = new Delivery(UUID.randomUUID(), subscription.id(), subscription.targetUrl(),
-                        subscription.secret(), payload);
-                try {
-                    sender.send(delivery);
-                } catch (RuntimeException exception) {
-                    continue;
+        for (Tenant tenant : tenantRegistry.all()) {
+            if (!"ACTIVE".equalsIgnoreCase(tenant.status())) continue;
+            TenantContext.setTenant(tenant.id());
+            try {
+                var pending = outboxRepository.fetchPending(100);
+                for (var row : pending) {
+                    UUID outboxId = row.value1();
+                    String eventType = row.value2();
+                    String payload = row.value3().data();
+                    boolean matched = false;
+                    boolean failed = false;
+                    for (Subscription subscription : subscriptions.list()) {
+                        if (!subscription.active() || !matchesEvent(subscription.eventTypes(), eventType)) continue;
+                        matched = true;
+                        Delivery delivery = new Delivery(UUID.randomUUID(), subscription.id(),
+                                subscription.targetUrl(), subscription.secret(), payload);
+                        RuntimeException lastError = null;
+                        for (int attempt = 1; attempt <= 3; attempt++) {
+                            try {
+                                sender.send(delivery);
+                                outboxRepository.createDelivery(outboxId, subscription.id(), "SENT", attempt, null);
+                                lastError = null;
+                                break;
+                            } catch (RuntimeException exception) {
+                                lastError = exception;
+                            }
+                        }
+                        if (lastError != null) {
+                            outboxRepository.createDelivery(outboxId, subscription.id(), "DLQ", 3,
+                                    lastError.getMessage());
+                            failed = true;
+                        }
+                    }
+                    if (matched && failed) outboxRepository.markDlq(outboxId);
+                    else outboxRepository.markSent(outboxId);
                 }
+            } finally {
+                TenantContext.clear();
             }
-            router.dsl().update(table("outbox")).set(field("status", String.class), "SENT")
-                    .set(field("sent_at", java.sql.Timestamp.class), java.sql.Timestamp.from(java.time.Instant.now()))
-                    .where(field("id", UUID.class).eq(outboxId)).execute();
         }
+    }
+
+    private boolean matchesEvent(String eventTypesJson, String eventType) {
+        if (eventTypesJson == null || eventTypesJson.isBlank()) return true;
+        return eventTypesJson.contains("\"" + eventType + "\"");
     }
 }

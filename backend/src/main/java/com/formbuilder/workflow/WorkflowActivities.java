@@ -8,7 +8,7 @@ import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.table;
 
 @Component
-public class WorkflowActivities {
+public class WorkflowActivities implements RecordWorkflowActivities {
     private final TenantDataSourceRouter router;
 
     public WorkflowActivities(TenantDataSourceRouter router) { this.router = router; }

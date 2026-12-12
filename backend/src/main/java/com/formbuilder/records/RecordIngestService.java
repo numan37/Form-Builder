@@ -15,10 +15,13 @@ import java.util.UUID;
 public class RecordIngestService {
     private final FormService formService;
     private final SchemaValidator schemaValidator;
+    private final IngestQueueService queueService;
 
-    public RecordIngestService(FormService formService, SchemaValidator schemaValidator) {
+    public RecordIngestService(FormService formService, SchemaValidator schemaValidator,
+                               IngestQueueService queueService) {
         this.formService = formService;
         this.schemaValidator = schemaValidator;
+        this.queueService = queueService;
     }
 
     public IngestResult accept(String formId, JsonNode payload, String idemKey) {
@@ -36,7 +39,7 @@ public class RecordIngestService {
         UUID recordId = UUID.randomUUID();
         IngestMessage message = new IngestMessage(TenantContext.id(), formUuid, form.currentVersion(),
                 recordId, payload, idemKey, Instant.now());
-        // Queue publication is handled by the writer worker; this is the synchronous validation/accept boundary.
+        queueService.enqueue(message);
         return new IngestResult(recordId, "QUEUED");
     }
 }

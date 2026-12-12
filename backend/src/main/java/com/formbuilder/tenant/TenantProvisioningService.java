@@ -49,4 +49,14 @@ public class TenantProvisioningService {
             }
         }, tenantId);
     }
+
+    public void suspend(String tenantId) {
+        int updated = jdbcTemplate.update("UPDATE tenants SET status = 'SUSPENDED' WHERE id = ?", tenantId);
+        if (updated == 0) throw new TenantNotFoundException(tenantId);
+    }
+
+    public void delete(String tenantId) {
+        int suspended = jdbcTemplate.update("UPDATE tenants SET status = 'DELETE_PENDING' WHERE id = ?", tenantId);
+        if (suspended == 0) throw new TenantNotFoundException(tenantId);
+    }
 }

@@ -86,6 +86,44 @@ services:
       temporal:
         condition: service_started
 
+  writer:
+    build:
+      context: ../backend
+    environment:
+      SPRING_PROFILES_ACTIVE: writer
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-formbuilder}
+      DATABASE_USERNAME: ${POSTGRES_USER:-formbuilder}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-formbuilder-local}
+      REDIS_HOST: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dispatcher:
+    build:
+      context: ../backend
+    environment:
+      SPRING_PROFILES_ACTIVE: dispatcher
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-formbuilder}
+      DATABASE_USERNAME: ${POSTGRES_USER:-formbuilder}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-formbuilder-local}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  workflow:
+    build:
+      context: ../backend
+    environment:
+      SPRING_PROFILES_ACTIVE: workflow
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-formbuilder}
+      DATABASE_USERNAME: ${POSTGRES_USER:-formbuilder}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-formbuilder-local}
+      TEMPORAL_ADDRESS: temporal:7233
+    depends_on:
+      temporal:
+        condition: service_started
+
   ui:
     build:
       context: ../frontend

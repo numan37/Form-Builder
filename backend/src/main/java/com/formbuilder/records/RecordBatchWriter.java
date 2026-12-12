@@ -3,6 +3,7 @@ package com.formbuilder.records;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.formbuilder.tenant.TenantContext;
+import com.formbuilder.workflow.WorkflowTrigger;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -14,9 +15,11 @@ import java.util.stream.Collectors;
 @Component
 public class RecordBatchWriter {
     private final RecordRepository repository;
+    private final WorkflowTrigger workflowTrigger;
 
-    public RecordBatchWriter(RecordRepository repository) {
+    public RecordBatchWriter(RecordRepository repository, WorkflowTrigger workflowTrigger) {
         this.repository = repository;
+        this.workflowTrigger = workflowTrigger;
     }
 
     public void onMessages(List<IngestMessage> messages) {
@@ -38,6 +41,10 @@ public class RecordBatchWriter {
                     outbox.add(new OutboxRow(java.util.UUID.randomUUID(), "record.created", event));
                 }
                 repository.batchInsert(records, outbox);
+                for (IngestMessage message : entry.getValue()) {
+                    workflowTrigger.onRecordCreated(entry.getKey(), message.recordId().toString(),
+                            message.formId().toString());
+                }
             } finally {
                 TenantContext.clear();
             }

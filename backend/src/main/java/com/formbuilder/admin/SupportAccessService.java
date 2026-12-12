@@ -1,47 +1,46 @@
 package com.formbuilder.admin;
 
-import com.formbuilder.tenant.TenantContext;
-import com.formbuilder.tenant.TenantDataSourceRouter;
-import org.jooq.JSONB;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.UUID;
 
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.table;
-
 @Service
 public class SupportAccessService {
-    private final TenantDataSourceRouter registryRouter;
+    private final JdbcTemplate jdbcTemplate;
 
-    public SupportAccessService(TenantDataSourceRouter registryRouter) {
-        this.registryRouter = registryRouter;
+    public SupportAccessService(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public UUID requestAccess(UUID tenantId, String supportUserId, String reason, Instant expiresAt) {
         UUID grantId = UUID.randomUUID();
-        registryRouter.dsl().insertInto(table("support_access_grants"))
-                .columns(field("id", UUID.class), field("tenant_id", UUID.class),
-                        field("support_user_id", String.class), field("reason", String.class),
-                        field("expires_at", java.sql.Timestamp.class))
-                .values(grantId, tenantId, supportUserId, reason,
-                        java.sql.Timestamp.from(expiresAt)).execute();
+        jdbcTemplate.update(
+                "INSERT INTO support_access_grants(id, tenant_id, support_user_id, reason, expires_at) VALUES (?, ?, ?, ?, ?)",
+                grantId, tenantId, supportUserId, reason, java.sql.Timestamp.from(expiresAt));
         return grantId;
     }
 
     public void approve(UUID grantId, String approvedBy) {
-        int updated = registryRouter.dsl().update(table("support_access_grants"))
-                .set(field("approved_by", String.class), approvedBy)
-                .set(field("approved_at", java.sql.Timestamp.class), java.sql.Timestamp.from(Instant.now()))
-                .where(field("id", UUID.class).eq(grantId)).execute();
+        int updated = jdbcTemplate.update(
+                "UPDATE support_access_grants SET approved_by = ?, approved_at = ? WHERE id = ?",
+                approvedBy, java.sql.Timestamp.from(Instant.now()), grantId);
         if (updated == 0) throw new IllegalArgumentException("Support access grant not found");
     }
 
     public void expire(UUID grantId) {
-        int updated = registryRouter.dsl().update(table("support_access_grants"))
-                .set(field("revoked_at", java.sql.Timestamp.class), java.sql.Timestamp.from(Instant.now()))
-                .where(field("id", UUID.class).eq(grantId)).execute();
+        int updated = jdbcTemplate.update(
+                "UPDATE support_access_grants SET revoked_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now()), grantId);
         if (updated == 0) throw new IllegalArgumentException("Support access grant not found");
+    }
+
+    @Scheduled(fixedDelayString = "${formbuilder.support-access.expire-delay-ms:60000}")
+    public void expireAutomatically() {
+        jdbcTemplate.update(
+                "UPDATE support_access_grants SET revoked_at = NOW() "
+                        + "WHERE revoked_at IS NULL AND expires_at <= NOW()");
     }
 }

@@ -31,4 +31,14 @@ public class TenantAdminController {
     public void migrateAll() {
         provisioningService.migrateAll();
     }
+
+    @PostMapping("/{tenantId}/suspend")
+    public void suspend(@PathVariable String tenantId) {
+        provisioningService.suspend(tenantId);
+    }
+
+    @PostMapping("/{tenantId}/delete")
+    public void delete(@PathVariable String tenantId) {
+        provisioningService.delete(tenantId);
+    }
 }
