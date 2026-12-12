@@ -8,20 +8,30 @@ import io.temporal.serviceclient.WorkflowServiceStubs;
 import io.temporal.serviceclient.WorkflowServiceStubsOptions;
 import io.temporal.worker.Worker;
 import io.temporal.worker.WorkerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 
 @Configuration
 @ConditionalOnProperty(prefix = "formbuilder.temporal", name = "enabled", havingValue = "true")
 public class TemporalConfig {
     @Bean(destroyMethod = "shutdown")
-    public WorkerFactory workerFactory(WorkflowActivities activities) {
-        String address = System.getenv().getOrDefault("TEMPORAL_ADDRESS", "localhost:7233");
-        WorkflowServiceStubs service = WorkflowServiceStubs.newInstance(
+    public WorkflowServiceStubs workflowServiceStubs(
+            @Value("${temporal.address:localhost:7233}") String address) {
+        return WorkflowServiceStubs.newInstance(
                 WorkflowServiceStubsOptions.newBuilder().setTarget(address).build());
-        WorkflowClient client = WorkflowClient.newInstance(service,
-                WorkflowClientOptions.newBuilder().build());
+    }
+
+    @Bean
+    public WorkflowClient workflowClient(WorkflowServiceStubs service) {
+        return WorkflowClient.newInstance(service, WorkflowClientOptions.newBuilder().build());
+    }
+
+    @Bean(destroyMethod = "shutdown")
+    @Profile("workflow")
+    public WorkerFactory workerFactory(WorkflowClient client, WorkflowActivities activities) {
         WorkerFactory factory = WorkerFactory.newInstance(client);
         Worker worker = factory.newWorker("formbuilder-workflows");
         worker.registerWorkflowImplementationTypes(RecordWorkflowImpl.class);

@@ -27,7 +27,13 @@ public class RecordController {
     public ResponseEntity<IngestResult> accept(@PathVariable String id,
                                                @RequestHeader("Idempotency-Key") String idemKey,
                                                @RequestBody JsonNode payload) {
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(ingestService.accept(id, payload, idemKey));
+        try {
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(ingestService.accept(id, payload, idemKey));
+        } catch (IngestQueueService.QueueBackpressureException exception) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
+        } catch (IllegalArgumentException exception) {
+            return ResponseEntity.badRequest().build();
+        }
     }
 
     @GetMapping("/records")

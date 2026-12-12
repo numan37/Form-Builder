@@ -12,6 +12,7 @@ export const filterDslSchema = z.object({
   sort: z.string().optional(),
   limit: z.number().int().min(1).max(200).optional(),
   cursor: z.string().optional(),
+  formId: z.string().uuid().optional(),
 });
 
 export type FilterDsl = z.infer<typeof filterDslSchema>;

@@ -24,8 +24,7 @@ public class WorkflowService {
     }
 
     public WorkflowDefinition create(CreateWorkflowRequest request) {
-        if (request.key() == null || request.key().isBlank()) throw new IllegalArgumentException("Workflow key is required");
-        if (request.definition() == null || !request.definition().isObject()) throw new IllegalArgumentException("Workflow definition must be a JSON object");
+        validateRequest(request);
         UUID id = UUID.randomUUID();
         router.dsl().insertInto(table("workflows"))
                 .columns(field("id", UUID.class), field("key", String.class), field("name", String.class),
@@ -33,6 +32,33 @@ public class WorkflowService {
                 .values(id, request.key(), request.name(), JSONB.jsonb(request.definition().toString()), false)
                 .execute();
         return get(id);
+    }
+
+    public WorkflowDefinition update(UUID id, CreateWorkflowRequest request) {
+        validateRequest(request);
+        int updated = router.dsl().update(table("workflows"))
+                .set(field("key", String.class), request.key())
+                .set(field("name", String.class), request.name())
+                .set(field("definition", JSONB.class), JSONB.jsonb(request.definition().toString()))
+                .where(field("id", UUID.class).eq(id))
+                .execute();
+        if (updated == 0) throw new IllegalArgumentException("Workflow not found");
+        return get(id);
+    }
+
+    private void validateRequest(CreateWorkflowRequest request) {
+        if (request.key() == null || request.key().isBlank()) throw new IllegalArgumentException("Workflow key is required");
+        if (request.name() == null || request.name().isBlank()) throw new IllegalArgumentException("Workflow name is required");
+        if (request.definition() == null || !request.definition().isObject()) throw new IllegalArgumentException("Workflow definition must be a JSON object");
+        JsonNode steps = request.definition().path("steps");
+        if (!steps.isArray()) throw new IllegalArgumentException("Workflow definition steps must be an array");
+        for (JsonNode step : steps) {
+            JsonNode action = step.path("action");
+            if (!action.isObject() || !java.util.Set.of("status", "webhook", "email", "approval")
+                    .contains(action.path("type").asText())) {
+                throw new IllegalArgumentException("Workflow step has an unsupported action");
+            }
+        }
     }
 
     public List<WorkflowDefinition> list() {

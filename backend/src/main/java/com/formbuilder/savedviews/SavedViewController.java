@@ -4,6 +4,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/v1/saved-views")
@@ -13,18 +14,18 @@ public class SavedViewController {
     public SavedViewController(SavedViewService service) { this.service = service; }
 
     @PostMapping
-    public SavedView create(@RequestHeader("X-User-ID") String userId,
+    public SavedView create(Principal principal,
                             @RequestBody CreateSavedViewRequest request) {
-        return service.create(userId, request);
+        return service.create(principal.getName(), request);
     }
 
     @GetMapping
-    public List<SavedView> list(@RequestHeader("X-User-ID") String userId) {
-        return service.list(userId);
+    public List<SavedView> list(Principal principal) {
+        return service.list(principal.getName());
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@RequestHeader("X-User-ID") String userId, @PathVariable UUID id) {
-        service.delete(userId, id);
+    public void delete(Principal principal, @PathVariable UUID id) {
+        service.delete(principal.getName(), id);
     }
 }

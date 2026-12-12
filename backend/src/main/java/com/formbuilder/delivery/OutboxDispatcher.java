@@ -3,7 +3,6 @@ package com.formbuilder.delivery;
 import com.formbuilder.tenant.TenantContext;
 import com.formbuilder.tenant.Tenant;
 import com.formbuilder.tenant.TenantRegistry;
-import org.jooq.JSONB;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -18,13 +17,16 @@ public class OutboxDispatcher {
     private final OutboxRepository outboxRepository;
     private final SubscriptionService subscriptions;
     private final WebhookSender sender;
+    private final WebhookPayloadFilter payloadFilter;
 
     public OutboxDispatcher(TenantRegistry tenantRegistry, OutboxRepository outboxRepository,
-                             SubscriptionService subscriptions, WebhookSender sender) {
+                             SubscriptionService subscriptions, WebhookSender sender,
+                             WebhookPayloadFilter payloadFilter) {
         this.tenantRegistry = tenantRegistry;
         this.outboxRepository = outboxRepository;
         this.subscriptions = subscriptions;
         this.sender = sender;
+        this.payloadFilter = payloadFilter;
     }
 
     @Scheduled(fixedDelayString = "${formbuilder.dispatch.delay-ms:5000}")
@@ -41,10 +43,11 @@ public class OutboxDispatcher {
                     boolean matched = false;
                     boolean failed = false;
                     for (Subscription subscription : subscriptions.list()) {
-                        if (!subscription.active() || !matchesEvent(subscription.eventTypes(), eventType)) continue;
+                        if (!subscription.active() || !payloadFilter.matchesEvent(subscription.eventTypes(), eventType)) continue;
                         matched = true;
                         Delivery delivery = new Delivery(UUID.randomUUID(), subscription.id(),
-                                subscription.targetUrl(), subscription.secret(), payload);
+                                subscription.targetUrl(), subscription.secret(),
+                                payloadFilter.applyFieldAllowlist(payload, subscription.fieldAllowlist()));
                         RuntimeException lastError = null;
                         for (int attempt = 1; attempt <= 3; attempt++) {
                             try {
@@ -71,8 +74,4 @@ public class OutboxDispatcher {
         }
     }
 
-    private boolean matchesEvent(String eventTypesJson, String eventType) {
-        if (eventTypesJson == null || eventTypesJson.isBlank()) return true;
-        return eventTypesJson.contains("\"" + eventType + "\"");
-    }
 }

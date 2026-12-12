@@ -1,9 +1,15 @@
 import { apiRuntimeConfig } from './runtimeConfig';
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = localStorage.getItem('oidc_access_token');
   const response = await fetch(`${apiRuntimeConfig.apiUrl}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...init.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init.headers,
+    },
   });
   if (!response.ok) {
     const message = await response.text();

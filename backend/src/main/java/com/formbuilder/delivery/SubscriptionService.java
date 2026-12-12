@@ -25,8 +25,7 @@ public class SubscriptionService {
     }
 
     public Subscription create(CreateSubscriptionRequest request) {
-        if (request.targetUrl() == null || request.targetUrl().isBlank()) throw new IllegalArgumentException("targetUrl is required");
-        if (request.secret() == null || request.secret().isBlank()) throw new IllegalArgumentException("secret is required");
+        validate(request);
         UUID id = UUID.randomUUID();
         router.dsl().insertInto(table("subscriptions"))
                 .columns(field("id", UUID.class), field("target_url", String.class), field("secret", String.class),
@@ -56,13 +55,25 @@ public class SubscriptionService {
     }
 
     public void update(UUID id, CreateSubscriptionRequest request) {
+        validate(request);
         int updated = router.dsl().update(table("subscriptions"))
                 .set(field("target_url", String.class), request.targetUrl())
                 .set(field("secret", String.class), request.secret())
-                .set(field("event_types", JSONB.class), JSONB.jsonb(request.eventTypes().toString()))
-                .set(field("field_allowlist", JSONB.class), JSONB.jsonb(request.fieldAllowlist().toString()))
+                .set(field("event_types", JSONB.class), JSONB.jsonb(request.eventTypes() == null ? "[]" : request.eventTypes().toString()))
+                .set(field("field_allowlist", JSONB.class), JSONB.jsonb(request.fieldAllowlist() == null ? "[]" : request.fieldAllowlist().toString()))
                 .where(field("id", UUID.class).eq(id)).execute();
         if (updated == 0) throw new IllegalArgumentException("Subscription not found");
+    }
+
+    private void validate(CreateSubscriptionRequest request) {
+        if (request.targetUrl() == null || request.targetUrl().isBlank()) throw new IllegalArgumentException("targetUrl is required");
+        if (request.secret() == null || request.secret().isBlank()) throw new IllegalArgumentException("secret is required");
+        if (request.eventTypes() != null && !request.eventTypes().isArray()) {
+            throw new IllegalArgumentException("eventTypes must be an array");
+        }
+        if (request.fieldAllowlist() != null && !request.fieldAllowlist().isArray()) {
+            throw new IllegalArgumentException("fieldAllowlist must be an array");
+        }
     }
 
     public void delete(UUID id) {

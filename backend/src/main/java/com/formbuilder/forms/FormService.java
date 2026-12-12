@@ -76,6 +76,26 @@ public class FormService {
         return new FormVersion(record.value1(), record.value2(), schema, uiSchema, record.value5().toInstant());
     }
 
+    public java.util.Set<String> allowedDataPaths(UUID formId) {
+        FormDefinition form = get(formId);
+        if (form.currentVersion() < 1) return java.util.Set.of();
+        JsonNode schema = getVersion(formId, form.currentVersion()).jsonSchema();
+        java.util.Set<String> paths = new java.util.HashSet<>();
+        collectPaths(schema.path("properties"), "", paths);
+        return java.util.Set.copyOf(paths);
+    }
+
+    private void collectPaths(JsonNode properties, String prefix, java.util.Set<String> paths) {
+        if (!properties.isObject()) return;
+        properties.fields().forEachRemaining(entry -> {
+            String path = prefix.isEmpty() ? entry.getKey() : prefix + "." + entry.getKey();
+            if (!entry.getValue().path("x-encrypted").asBoolean(false)) {
+                paths.add(path);
+                collectPaths(entry.getValue().path("properties"), path, paths);
+            }
+        });
+    }
+
     private JsonNode parseJson(String text) {
         try {
             return new com.fasterxml.jackson.databind.ObjectMapper().readTree(text);

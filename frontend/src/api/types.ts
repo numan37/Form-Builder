@@ -6,6 +6,14 @@ export interface FormDefinition {
   status: 'DRAFT' | 'PUBLISHED';
 }
 
+export interface FormVersion {
+  formId: string;
+  version: number;
+  jsonSchema: FormSchemaDocument;
+  uiSchema: Record<string, unknown>;
+  createdAt: string;
+}
+
 export interface RecordSummary {
   id: string;
   formId: string;
@@ -26,4 +34,6 @@ export interface FilterDsl {
   sort?: string;
   limit?: number;
   cursor?: string;
+  formId?: string;
 }
+import type { FormSchemaDocument } from '../types/formSchema';

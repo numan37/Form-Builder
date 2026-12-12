@@ -32,6 +32,11 @@ public class FormController {
         return formService.get(id);
     }
 
+    @GetMapping("/{id}/versions/{version}")
+    public FormVersion getVersion(@PathVariable UUID id, @PathVariable int version) {
+        return formService.getVersion(id, version);
+    }
+
     @PostMapping("/{id}/versions")
     public FormDefinition publish(@PathVariable UUID id, @RequestBody PublishVersionRequest request) {
         return formService.publishVersion(id, request);

@@ -1,3 +1,8 @@
 spring:
   flyway:
     enabled: false
+formbuilder:
+  temporal:
+    enabled: ${FORMBUILDER_TEMPORAL_ENABLED:true}
+temporal:
+  address: ${TEMPORAL_ADDRESS:localhost:7233}

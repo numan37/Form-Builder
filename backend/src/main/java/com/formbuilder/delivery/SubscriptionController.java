@@ -19,17 +19,19 @@ public class SubscriptionController {
     }
 
     @GetMapping
-    public List<Subscription> list() { return service.list(); }
+    public List<SubscriptionView> list() { return service.list().stream().map(SubscriptionView::from).toList(); }
 
     @GetMapping("/{id}")
-    public Subscription get(@PathVariable UUID id) {
+    public SubscriptionView get(@PathVariable UUID id) {
         Subscription subscription = service.get(id);
         if (subscription == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        return subscription;
+        return SubscriptionView.from(subscription);
     }
 
     @PostMapping
-    public Subscription create(@RequestBody CreateSubscriptionRequest request) { return service.create(request); }
+    public SubscriptionView create(@RequestBody CreateSubscriptionRequest request) {
+        return SubscriptionView.from(service.create(request));
+    }
 
     @PutMapping("/{id}")
     public void update(@PathVariable UUID id, @RequestBody CreateSubscriptionRequest request) { service.update(id, request); }
@@ -44,5 +46,14 @@ public class SubscriptionController {
         sender.send(new Delivery(UUID.randomUUID(), id, subscription.targetUrl(), subscription.secret(),
                 "{\"event\":\"subscription.test\"}"));
         return "TEST_DELIVERY_ACCEPTED";
+    }
+
+    public record SubscriptionView(UUID id, String targetUrl, String eventTypes,
+                                   String fieldAllowlist, boolean active, java.time.Instant createdAt) {
+        static SubscriptionView from(Subscription subscription) {
+            return new SubscriptionView(subscription.id(), subscription.targetUrl(),
+                    subscription.eventTypes(), subscription.fieldAllowlist(),
+                    subscription.active(), subscription.createdAt());
+        }
     }
 }

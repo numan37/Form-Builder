@@ -27,6 +27,11 @@ public class WorkflowController {
     @PostMapping
     public WorkflowDefinition create(@RequestBody CreateWorkflowRequest request) { return service.create(request); }
 
+    @PutMapping("/{id}")
+    public WorkflowDefinition update(@PathVariable UUID id, @RequestBody CreateWorkflowRequest request) {
+        return service.update(id, request);
+    }
+
     @PostMapping("/{id}/enable")
     public WorkflowDefinition enable(@PathVariable UUID id) { return service.setEnabled(id, true); }
 

@@ -27,8 +27,9 @@ public class RecordRepository {
         if (records.isEmpty()) return;
         router.dsl().transaction(configuration -> {
             DSLContext tx = org.jooq.impl.DSL.using(configuration);
-            for (RecordRow record : records) {
-                tx.insertInto(table("records"))
+            for (int i = 0; i < records.size(); i++) {
+                RecordRow record = records.get(i);
+                int inserted = tx.insertInto(table("records"))
                         .columns(field("id", UUID.class), field("form_id", UUID.class),
                                 field("form_version", Integer.class), field("data", JSONB.class),
                                 field("status", String.class), field("created_at", Timestamp.class),
@@ -38,13 +39,14 @@ public class RecordRepository {
                                 Timestamp.from(record.createdAt()), record.idemKey())
                         .onConflict(field("idem_key")).doNothing()
                         .execute();
-            }
-            for (OutboxRow outbox : outboxRows) {
-                tx.insertInto(table("outbox"))
-                        .columns(field("id", UUID.class), field("event_type", String.class),
-                                field("payload", JSONB.class), field("status", String.class))
-                        .values(outbox.id(), outbox.eventType(), JSONB.jsonb(outbox.payload().toString()), "PENDING")
-                        .execute();
+                if (inserted > 0) {
+                    OutboxRow outbox = outboxRows.get(i);
+                    tx.insertInto(table("outbox"))
+                            .columns(field("id", UUID.class), field("event_type", String.class),
+                                    field("payload", JSONB.class), field("status", String.class))
+                            .values(outbox.id(), outbox.eventType(), JSONB.jsonb(outbox.payload().toString()), "PENDING")
+                            .execute();
+                }
             }
         });
     }

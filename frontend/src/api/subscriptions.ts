@@ -11,7 +11,6 @@ export interface SavedView {
 export interface Subscription {
   id: string;
   targetUrl: string;
-  secret: string;
   eventTypes: unknown;
   fieldAllowlist: unknown;
   active: boolean;
@@ -25,6 +24,6 @@ export const subscriptionsApi = {
     eventTypes: unknown[];
     fieldAllowlist: unknown[];
   }) => apiClient.post<Subscription>('/v1/subscriptions', subscription),
-  test: (id: string) => apiClient.post<void>(`/v1/subscriptions/${id}/test`),
+  test: (id: string) => apiClient.post<string>(`/v1/subscriptions/${id}/test`),
   delete: (id: string) => apiClient.delete<void>(`/v1/subscriptions/${id}`),
 };

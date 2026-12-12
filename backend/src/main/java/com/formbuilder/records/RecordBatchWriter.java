@@ -37,8 +37,9 @@ public class RecordBatchWriter {
                     JsonNode event = mapper.valueToTree(Map.of(
                             "eventType", "record.created",
                             "recordId", message.recordId().toString(),
-                            "formId", message.formId().toString()));
-                    outbox.add(new OutboxRow(java.util.UUID.randomUUID(), "record.created", event));
+                            "formId", message.formId().toString(),
+                            "data", message.payload()));
+                    outbox.add(new OutboxRow(message.recordId(), "record.created", event));
                 }
                 repository.batchInsert(records, outbox);
                 for (IngestMessage message : entry.getValue()) {

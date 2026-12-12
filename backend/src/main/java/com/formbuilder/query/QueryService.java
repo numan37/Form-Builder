@@ -2,6 +2,7 @@ package com.formbuilder.query;
 
 import com.formbuilder.records.FilterDsl;
 import com.formbuilder.records.RecordSummary;
+import com.formbuilder.forms.FormService;
 import com.formbuilder.tenant.TenantDataSourceRouter;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
@@ -18,17 +19,33 @@ import static org.jooq.impl.DSL.table;
 public class QueryService {
     private final TenantDataSourceRouter router;
     private final FilterCompiler compiler;
+    private final FormService formService;
 
-    public QueryService(TenantDataSourceRouter router, FilterCompiler compiler) {
+    public QueryService(TenantDataSourceRouter router, FilterCompiler compiler, FormService formService) {
         this.router = router;
         this.compiler = compiler;
+        this.formService = formService;
     }
 
     public Page<RecordSummary> run(FilterDsl filter) {
         int limit = filter == null || filter.limit() == null
                 ? 50 : Math.max(1, Math.min(filter.limit(), 200));
         DSLContext db = router.dsl();
-        var condition = compiler.compile(filter);
+        java.util.Set<String> allowedPaths = java.util.Set.of();
+        org.jooq.Condition condition;
+        if (filter != null && filter.formId() != null && !filter.formId().isBlank()) {
+            java.util.UUID formId;
+            try {
+                formId = java.util.UUID.fromString(filter.formId());
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalArgumentException("Invalid formId");
+            }
+            allowedPaths = formService.allowedDataPaths(formId);
+            condition = compiler.compile(filter, allowedPaths)
+                    .and(field("form_id", java.util.UUID.class).eq(formId));
+        } else {
+            condition = compiler.compile(filter);
+        }
         org.jooq.Condition queryCondition = condition;
         if (filter != null && filter.cursor() != null && !filter.cursor().isBlank()) {
             try {

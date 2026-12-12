@@ -10,7 +10,5 @@ export interface WorkflowDefinition {
   key: string;
   name: string;
   enabled: boolean;
-  definition: {
-    steps: WorkflowNode[];
-  };
+  definition: Record<string, unknown>;
 }

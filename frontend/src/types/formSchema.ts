@@ -1,6 +1,9 @@
 export interface FormFieldSchema {
   type: 'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean';
   title?: string;
+  description?: string;
+  enum?: unknown[];
+  'x-encrypted'?: boolean;
   properties?: Record<string, FormFieldSchema>;
   required?: string[];
 }
